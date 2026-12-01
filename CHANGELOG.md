@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.30.1 - 2026-12-01
+
+### Fixed
+- Hide the temperature section in node details when the node reports no temperature readings.
+
 ## v0.30.0 - 2026-11-25
 
 ### Added

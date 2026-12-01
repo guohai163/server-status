@@ -947,8 +947,9 @@
     return `<section class="section kvm-section"><div class="section-head"><div><h2>KVM 虚拟机</h2><p>${items.length} 台 libvirt 虚拟机</p></div></div>${table(["名称 / UUID", "状态", "CPU", "内存", "磁盘", "系统"], rows)}</section>`;
   }
   function temperatureSection(items) {
+    if (!items?.length) return "";
     const componentLabels = { cpu: "CPU", motherboard: "主板", gpu: "GPU", storage: "硬盘", other: "其他" };
-    const rows = (items || []).map((item) => {
+    const rows = items.map((item) => {
       const overCritical = hasValue(item.critical_celsius) && item.temperature_celsius >= item.critical_celsius;
       const overHigh = hasValue(item.high_celsius) && item.temperature_celsius >= item.high_celsius;
       const state = overCritical ? "critical" : overHigh ? "warning" : "healthy";
