@@ -8,7 +8,7 @@ Server Status 提供聚合接口，用于在 Homepage 展示正常、离线和�
 GET /api/v1/homepage
 ```
 
-该接口使用与看板相同的 HTTP Basic 凭据。用户名为 `viewer`，密码为 `SERVER_STATUS_WEB_ACCESS_KEY`。
+配置 `SERVER_STATUS_WEB_ACCESS_KEY` 时，该接口使用与看板相同的 HTTP Basic 凭据，用户名为 `viewer`，密码为该密钥。留空时允许匿名访问。
 
 ```json
 {
@@ -32,7 +32,7 @@ GET /api/v1/homepage
 
 ## Homepage 配置
 
-编辑 Homepage 的 `services.yaml`，将示例域名替换为 Server Status 的 HTTPS 地址。把 `BASE64_VIEWER_AND_KEY` 替换为字符串 `viewer:实际看板密钥` 的 Base64 编码，并将该值作为密钥保管。
+编辑 Homepage 的 `services.yaml`，将示例域名替换为 Server Status 的 HTTPS 地址。配置了看板密钥时，把 `BASE64_VIEWER_AND_KEY` 替换为字符串 `viewer:实际看板密钥` 的 Base64 编码，并将该值作为密钥保管。使用匿名访问时，删除示例中的 `headers` 配置。
 
 ```yaml
 - 基础设施:
@@ -65,10 +65,10 @@ Homepage 在服务端请求 `widget.url`，因此 HTTPS 域名需要能从 Homep
 
 ## 验证
 
-先从 Homepage 所在主机或容器验证接口：
+先从 Homepage 所在主机或容器验证接口。匿名访问时执行 `curl -fsS https://status.example.com/api/v1/homepage`。启用看板密钥时执行以下命令，按提示输入密钥。
 
 ```bash
 curl -fsS --user viewer https://status.example.com/api/v1/homepage
 ```
 
-按提示输入看板密钥。返回包含 `normal`、`offline` 和 `alerts` 的 JSON 后，重新加载 Homepage 配置。
+返回包含 `normal`、`offline` 和 `alerts` 的 JSON 后，重新加载 Homepage 配置。

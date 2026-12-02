@@ -39,8 +39,8 @@ func ConfigFromEnv() (Config, error) {
 	if len(config.AdminToken) < 32 {
 		return Config{}, errors.New("SERVER_STATUS_ADMIN_TOKEN must contain at least 32 characters")
 	}
-	if len(config.WebAccessKey) < 32 {
-		return Config{}, errors.New("SERVER_STATUS_WEB_ACCESS_KEY is required and must contain at least 32 characters")
+	if config.WebAccessKey != "" && len(config.WebAccessKey) < 32 {
+		return Config{}, errors.New("SERVER_STATUS_WEB_ACCESS_KEY must contain at least 32 characters when set")
 	}
 	if config.WebAccessKey == config.AdminToken {
 		return Config{}, errors.New("SERVER_STATUS_WEB_ACCESS_KEY must differ from SERVER_STATUS_ADMIN_TOKEN")

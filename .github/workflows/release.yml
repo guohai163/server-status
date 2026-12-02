@@ -294,6 +294,11 @@ jobs:
           curl -fsS --user "viewer:$key" http://127.0.0.1:8080/api/v1/nodes
           docker compose up -d --force-recreate --wait --wait-timeout 120
           curl -fsS --user "viewer:$key" http://127.0.0.1:8080/api/v1/nodes
+          sed -i '/^SERVER_STATUS_WEB_ACCESS_KEY=/d' .env
+          docker compose up -d --wait --wait-timeout 120
+          curl -fsS http://127.0.0.1:8080/ -o /dev/null
+          curl -fsS http://127.0.0.1:8080/api/v1/nodes
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/admin/nodes)" = 401
       - name: Verify Agent assets bundled in central image
         shell: bash
         run: |

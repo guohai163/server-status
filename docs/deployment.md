@@ -21,9 +21,9 @@ ssh gydev@10.12.54.200 'docker ps --filter name=server-status-central'
 curl http://10.12.54.200:8080/readyz
 ```
 
-`scripts/deploy-central.sh` 会上传 `compose.yaml` 与 `.env`，在中心机拉取指定镜像后重建容器。升级到包含看板鉴权的镜像时，在 `.env` 配置 `SERVER_STATUS_WEB_ACCESS_KEY` 和 `SERVER_STATUS_CENTRAL_IMAGE`。
+`scripts/deploy-central.sh` 会上传 `compose.yaml` 与 `.env`，在中心机拉取指定镜像后重建容器。在 `.env` 用 `SERVER_STATUS_CENTRAL_IMAGE` 指定镜像版本。自 v0.30.3 起，`SERVER_STATUS_WEB_ACCESS_KEY` 留空时允许匿名查看。
 
-新版 `compose.yaml` 默认绑定 `127.0.0.1:8080`，可由同一宿主机上的 HTTPS 反向代理提供访问。升级后，用 `viewer` 和看板密钥打开页面，用 Node Token 上报，用 Admin Token 注册节点。
+新版 `compose.yaml` 默认绑定 `127.0.0.1:8080`，可由同一宿主机上的 HTTPS 反向代理提供访问。配置看板密钥后，用 `viewer` 和密钥登录。节点上报使用 Node Token，注册节点使用 Admin Token。
 
 数据库使用专用登录角色 `server_status_app`，该角色只继承 `server_status_writer`，没有超级用户、建库或建角色权限。
 

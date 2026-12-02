@@ -23,6 +23,7 @@ type API struct {
 	store              dataStore
 	logger             *slog.Logger
 	adminDigest        [32]byte
+	webAccessRequired  bool
 	webAccessDigest    [32]byte
 	releases           *releaseCache
 	historyResponses   *historyResponseCache
@@ -54,6 +55,7 @@ func NewAPI(database dataStore, config Config, logger *slog.Logger) *API {
 		store:              database,
 		logger:             logger,
 		adminDigest:        sha256.Sum256([]byte(config.AdminToken)),
+		webAccessRequired:  config.WebAccessKey != "",
 		webAccessDigest:    sha256.Sum256([]byte(config.WebAccessKey)),
 		releases:           newReleaseCache(config.ReleaseCacheDir, logger),
 		historyResponses:   historyResponses,

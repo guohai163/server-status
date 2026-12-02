@@ -243,6 +243,7 @@ func TestDashboardRoutesRequireWebAccessKey(t *testing.T) {
 	for _, path := range []string{
 		"/", "/alerts", "/assets/app.js", "/api/v1/homepage",
 		"/api/v1/nodes", "/api/v1/alerts", nodePath, nodePath + "/history",
+		nodePath + "/network-usage",
 	} {
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
 			request := httptest.NewRequest(method, path, nil)
@@ -285,6 +286,30 @@ func TestDashboardRoutesRequireWebAccessKey(t *testing.T) {
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusUnauthorized {
 		t.Errorf("dashboard credentials reached admin API: %d", response.Code)
+	}
+}
+
+func TestBlankWebAccessKeyAllowsAnonymousDashboardReads(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	api := NewAPI(&fakeStore{}, Config{AdminToken: testAdminToken}, logger)
+	t.Cleanup(api.Close)
+	handler := api.Handler()
+	for _, path := range []string{
+		"/", "/alerts", "/assets/app.js", "/api/v1/homepage", "/api/v1/nodes", "/api/v1/alerts",
+	} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != http.StatusOK || response.Header().Get("WWW-Authenticate") != "" {
+			t.Errorf("GET %s: expected anonymous access, got %d", path, response.Code)
+		}
+	}
+
+	for _, path := range []string{"/api/v1/admin/nodes", "/api/v1/reports"} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, path, nil))
+		if response.Code != http.StatusUnauthorized {
+			t.Errorf("POST %s: expected token authentication, got %d", path, response.Code)
+		}
 	}
 }
 

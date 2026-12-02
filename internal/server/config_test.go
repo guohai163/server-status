@@ -31,7 +31,14 @@ func TestReleaseCacheDirectoryConfiguration(t *testing.T) {
 func TestWebAccessKeyConfiguration(t *testing.T) {
 	t.Setenv("SERVER_STATUS_DATABASE_URL", "postgres://example")
 	t.Setenv("SERVER_STATUS_ADMIN_TOKEN", testAdminToken)
-	for _, key := range []string{"", "too-short", testAdminToken} {
+	for _, key := range []string{"", "  \t"} {
+		t.Setenv("SERVER_STATUS_WEB_ACCESS_KEY", key)
+		config, err := ConfigFromEnv()
+		if err != nil || config.WebAccessKey != "" {
+			t.Fatalf("blank web access key configuration rejected: %v", err)
+		}
+	}
+	for _, key := range []string{"too-short", testAdminToken} {
 		t.Setenv("SERVER_STATUS_WEB_ACCESS_KEY", key)
 		if _, err := ConfigFromEnv(); err == nil || !strings.Contains(err.Error(), "SERVER_STATUS_WEB_ACCESS_KEY") {
 			t.Fatalf("expected web access key validation error, got %v", err)

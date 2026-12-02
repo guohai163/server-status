@@ -191,7 +191,7 @@ SERVER_STATUS_DATABASE_URL=postgres://server_status_app:password@postgres:5432/s
 SERVER_STATUS_ADMIN_TOKEN=至少32位随机字符串
 SERVER_STATUS_WEB_ACCESS_KEY=另一条至少32位的随机字符串
 SERVER_STATUS_LISTEN_ADDR=:8080
-SERVER_STATUS_CENTRAL_IMAGE=包含看板鉴权的镜像及版本
+SERVER_STATUS_CENTRAL_IMAGE=ghcr.io/guohai163/server-status-central:0.30.3
 ```
 
 Admin Token 只用于节点注册、令牌轮换、节点删除和管理员查询。
@@ -212,7 +212,7 @@ curl http://127.0.0.1:8080/readyz
 
 中心容器使用非 root 用户、只读根文件系统、移除全部 capabilities，并配置 `unless-stopped` 自动恢复。Compose 会挂载独立的 `agent_release_cache` 持久卷，用于缓存 Agent Release 资产。
 
-该 Compose 默认只绑定宿主机的 `127.0.0.1:8080`。通过 HTTPS 反向代理打开看板后，在浏览器提示框输入用户名 `viewer` 和 `SERVER_STATUS_WEB_ACCESS_KEY`。首屏卡片显示节点名、IP、Tag、资源使用率和磁盘速率，可按 Tag 筛选并查看详情。每个节点最多设置 5 个 Tag。节点上报使用 Node Token。注册、删除、编辑节点、设置首页 IP 以及导出 Excel 使用 Admin Token。浏览器最多保存已验证的 Admin Token 30 天，过期或管理接口返回 401 时清除。
+该 Compose 默认只绑定宿主机的 `127.0.0.1:8080`。`SERVER_STATUS_WEB_ACCESS_KEY` 留空时允许匿名查看。配置密钥后，在浏览器提示框输入用户名 `viewer` 和密钥。首屏卡片显示节点名、IP、Tag、资源使用率和磁盘速率，可按 Tag 筛选并查看详情。每个节点最多设置 5 个 Tag。节点上报使用 Node Token。注册、删除、编辑节点、设置首页 IP 以及导出 Excel 使用 Admin Token。浏览器最多保存已验证的 Admin Token 30 天，过期或管理接口返回 401 时清除。
 
 ## 一个脚本部署 Agent
 
@@ -287,7 +287,7 @@ macOS 节点在“添加节点”中选择 `macOS 11 及以上`。生成的命�
 | `GET` | `/api/v1/admin/node-deletions/{node_id}` | Admin Token | 查询后台删除任务的 `queued/running/completed/failed` 状态 |
 | `PUT` | `/api/v1/admin/nodes/{node_id}/primary-network-interface` | Admin Token | 设置首页卡片 IP 使用的网络接口 |
 
-看板页面和读取接口使用 HTTP Basic，用户名为 `viewer`，密码为 `SERVER_STATUS_WEB_ACCESS_KEY`。节点上报和管理接口通过请求头发送对应的 Bearer Token。
+表中的「看板密钥」仅在配置 `SERVER_STATUS_WEB_ACCESS_KEY` 时启用。启用时使用 HTTP Basic，用户名为 `viewer`，密码为该密钥。留空时允许匿名访问这些路由。节点上报和管理接口通过请求头发送对应的 Bearer Token。
 
 ```http
 Authorization: Bearer <token>

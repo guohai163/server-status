@@ -12,6 +12,9 @@ import (
 var embeddedWeb embed.FS
 
 func (api *API) requireWebAccess(next http.HandlerFunc) http.HandlerFunc {
+	if !api.webAccessRequired {
+		return next
+	}
 	return func(response http.ResponseWriter, request *http.Request) {
 		username, key, ok := request.BasicAuth()
 		digest := sha256.Sum256([]byte(key))

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.30.3 - 2026-12-02
+
+### Changed
+- Allow anonymous dashboard and read API access when `SERVER_STATUS_WEB_ACCESS_KEY` is empty. A configured key requires HTTP Basic authentication with the `viewer` username.
+
 ## v0.30.2 - 2026-12-02
 
 ### Fixed
