@@ -160,28 +160,24 @@ func (store *Store) listPrimaryNetworkUsage(ctx context.Context, now time.Time) 
 }
 
 const primaryNetworkUsageSQL = `
-	WITH preferred AS (
-		SELECT preference.node_id, preference.interface_id
-		  FROM monitoring.node_network_preferences preference
-		  JOIN monitoring.network_interfaces interface
-		    ON interface.node_id = preference.node_id AND interface.id = preference.interface_id
-		 WHERE interface.removed_at IS NULL
-	), traffic AS (
-		SELECT hourly.node_id, hourly.hour_at AS sample_at, hourly.rx_bytes::numeric + hourly.tx_bytes AS bytes
+	SELECT preference.node_id::text,
+	       (sum(traffic.bytes) FILTER (WHERE traffic.sample_at >= $1 AND traffic.sample_at < $2))::bigint,
+	       (sum(traffic.bytes) FILTER (WHERE traffic.sample_at >= $2))::bigint,
+	       (sum(traffic.bytes) FILTER (WHERE traffic.sample_at >= $3))::bigint
+	  FROM monitoring.node_network_preferences preference
+	  JOIN monitoring.network_interfaces interface
+	    ON interface.node_id = preference.node_id AND interface.id = preference.interface_id
+	  LEFT JOIN LATERAL (
+		SELECT hourly.hour_at AS sample_at, hourly.rx_bytes::numeric + hourly.tx_bytes AS bytes
 		  FROM monitoring.network_metric_hourly hourly
-		  JOIN preferred USING (node_id, interface_id)
-		 WHERE hourly.hour_at >= LEAST($1::timestamptz, $3::timestamptz) AND hourly.hour_at < $4
+		 WHERE hourly.node_id = preference.node_id AND hourly.interface_id = preference.interface_id
+		   AND hourly.hour_at >= LEAST($1::timestamptz, $3::timestamptz) AND hourly.hour_at < $4
 		UNION ALL
-		SELECT sample.node_id, sample.bucket_at, sample.rx_bytes_delta::numeric + sample.tx_bytes_delta
+		SELECT sample.bucket_at, sample.rx_bytes_delta::numeric + sample.tx_bytes_delta
 		  FROM monitoring.network_metric_samples sample
-		  JOIN preferred USING (node_id, interface_id)
-		 WHERE sample.bucket_at >= GREATEST(LEAST($1, $3), $4) AND sample.bucket_at < $5
-	)
-	SELECT preferred.node_id::text,
-	       (sum(bytes) FILTER (WHERE sample_at >= $1 AND sample_at < $2))::bigint,
-	       (sum(bytes) FILTER (WHERE sample_at >= $2))::bigint,
-	       (sum(bytes) FILTER (WHERE sample_at >= $3))::bigint
-	  FROM preferred
-	  LEFT JOIN traffic USING (node_id)
-	 GROUP BY preferred.node_id
+		 WHERE sample.node_id = preference.node_id AND sample.interface_id = preference.interface_id
+		   AND sample.bucket_at >= GREATEST(LEAST($1, $3), $4) AND sample.bucket_at < $5
+	  ) traffic ON true
+	 WHERE interface.removed_at IS NULL
+	 GROUP BY preference.node_id
 `

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.30.4 - 2026-12-02
+
+### Fixed
+- Avoid repeated scans of network traffic samples when loading primary-interface usage on the dashboard.
+
 ## v0.30.3 - 2026-12-02
 
 ### Changed
