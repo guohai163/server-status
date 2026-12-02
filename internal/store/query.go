@@ -287,7 +287,7 @@ type NodeHistory struct {
 }
 
 func (store *Store) ListNodes(ctx context.Context) ([]NodeSummary, error) {
-	rows, err := store.pool.Query(ctx, nodeSummarySQL+nodeListOrderSQL)
+	rows, err := store.pool.Query(ctx, nodeSummarySQL+nodeListNetworkUsageSQL+nodeListOrderSQL)
 	if err != nil {
 		return nil, fmt.Errorf("query nodes: %w", err)
 	}
@@ -317,7 +317,7 @@ func (store *Store) ListNodes(ctx context.Context) ([]NodeSummary, error) {
 }
 
 func (store *Store) GetNode(ctx context.Context, nodeID string) (NodeDetail, error) {
-	row := store.pool.QueryRow(ctx, nodeSummarySQL+` WHERE status.node_id = $1::uuid`, nodeID)
+	row := store.pool.QueryRow(ctx, nodeSummarySQL+nodeDetailNetworkUsageSQL+` WHERE status.node_id = $1::uuid`, nodeID)
 	summary, err := scanNodeSummary(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return NodeDetail{}, ErrNotFound
@@ -538,6 +538,18 @@ const nodeSummarySQL = `
 			          filesystem.mount_point
 		  ) selected_filesystem
 	  ) filesystem_summary ON true
+`
+
+const nodeListNetworkUsageSQL = `
+	  LEFT JOIN (
+		SELECT node_id, sum(rx_bits_per_second) / 8 AS rx_bytes_per_second,
+		       sum(tx_bits_per_second) / 8 AS tx_bytes_per_second
+		  FROM monitoring.network_current_metrics
+		 GROUP BY node_id
+	  ) network_usage ON network_usage.node_id = status.node_id
+`
+
+const nodeDetailNetworkUsageSQL = `
 	  LEFT JOIN LATERAL (
 		SELECT sum(rx_bits_per_second) / 8 AS rx_bytes_per_second,
 		       sum(tx_bits_per_second) / 8 AS tx_bytes_per_second

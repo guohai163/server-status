@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.30.2 - 2026-12-02
+
+### Fixed
+- Speed up the dashboard node list by aggregating current network rates in a single pass across nodes.
+
 ## v0.30.1 - 2026-12-01
 
 ### Fixed
