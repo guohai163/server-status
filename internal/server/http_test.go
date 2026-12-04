@@ -25,6 +25,7 @@ const testWebAccessKey = "dashboard-key-with-at-least-thirty-two-characters"
 type fakeStore struct {
 	auth                        store.NodeAuth
 	ingested                    bool
+	ingestedReport              report.Report
 	registered                  bool
 	homepageSummary             store.HomepageSummary
 	homepageSummaryErr          error
@@ -74,8 +75,9 @@ func (fake *fakeStore) Ready(context.Context) error { return nil }
 func (fake *fakeStore) AuthenticateToken(context.Context, string) (store.NodeAuth, error) {
 	return fake.auth, nil
 }
-func (fake *fakeStore) Ingest(context.Context, store.NodeAuth, report.Report) error {
+func (fake *fakeStore) Ingest(_ context.Context, _ store.NodeAuth, payload report.Report) error {
 	fake.ingested = true
+	fake.ingestedReport = payload
 	return nil
 }
 func (fake *fakeStore) RegisterNode(context.Context, store.RegisterNodeInput) (store.NodeCredentials, error) {
@@ -196,6 +198,97 @@ func TestOlderAgentReceivesCentralReleaseUpdate(t *testing.T) {
 	}
 	if receipt.AgentUpdate == nil || receipt.AgentUpdate.Version != "1.2.0" {
 		t.Fatalf("unexpected update directive: %+v", receipt.AgentUpdate)
+	}
+}
+
+func TestReportWithDuplicateBlockDeviceKeys(t *testing.T) {
+	const latestVersion = "0.31.1"
+	const duplicateKey = "naa.60000000000000000e00000000010001"
+	const uniqueKey = "local-disk"
+
+	tests := []struct {
+		name             string
+		agentVersion     string
+		wrongFingerprint bool
+		wantStatus       int
+	}{
+		{name: "older agent receives update", agentVersion: "0.24.1", wantStatus: http.StatusAccepted},
+		{name: "latest agent is rejected", agentVersion: latestVersion, wantStatus: http.StatusUnprocessableEntity},
+		{name: "mismatched fingerprint is rejected", agentVersion: "0.24.1", wrongFingerprint: true, wantStatus: http.StatusUnprocessableEntity},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			api, database := testAPI()
+			t.Cleanup(api.Close)
+			api.latestAgentVersion = latestVersion
+			payload := validHTTPTestReport(t)
+			payload.Agent.AgentVersion = test.agentVersion
+			payload.Agent.OSName = "Ubuntu"
+			payload.Inventory.BlockDevices = []report.BlockDevice{
+				{Key: uniqueKey, DeviceName: "/dev/sda", DeviceKind: "disk", SizeBytes: 3000},
+				{Key: duplicateKey, DeviceName: "/dev/sdb", DeviceKind: "disk", SizeBytes: 5000, WWN: duplicateKey},
+				{Key: duplicateKey, DeviceName: "/dev/sdc", DeviceKind: "disk", SizeBytes: 2000, WWN: duplicateKey},
+			}
+			payload.Metrics.StorageHealth = []report.StorageHealth{
+				{BlockDeviceKey: duplicateKey, SMARTStatus: "unknown", RiskLevel: "unknown"},
+				{BlockDeviceKey: uniqueKey, SMARTStatus: "passed", RiskLevel: "healthy"},
+			}
+			fingerprint, err := report.InventoryFingerprint(payload.Inventory)
+			if err != nil {
+				t.Fatal(err)
+			}
+			payload.InventoryFingerprint = fingerprint
+			if test.wrongFingerprint {
+				payload.InventoryFingerprint = strings.Repeat("0", len(fingerprint))
+			}
+			body, err := json.Marshal(payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			request := httptest.NewRequest(http.MethodPost, "/api/v1/reports", bytes.NewReader(body))
+			request.Header.Set("Authorization", "Bearer node-token")
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			api.Handler().ServeHTTP(response, request)
+			if response.Code != test.wantStatus {
+				t.Fatalf("expected %d, got %d: %s", test.wantStatus, response.Code, response.Body.String())
+			}
+			if test.wantStatus != http.StatusAccepted {
+				if database.ingested {
+					t.Fatal("invalid report reached the store")
+				}
+				return
+			}
+			var receipt report.ReportReceipt
+			if err := json.NewDecoder(response.Body).Decode(&receipt); err != nil {
+				t.Fatal(err)
+			}
+			if receipt.AgentUpdate == nil || receipt.AgentUpdate.Version != latestVersion {
+				t.Fatalf("unexpected update directive: %+v", receipt.AgentUpdate)
+			}
+			if !database.ingested {
+				t.Fatal("compatible report did not reach the store")
+			}
+			ingested := database.ingestedReport
+			if err := ingested.Validate(time.Now().UTC()); err != nil {
+				t.Fatalf("ingested report is invalid: %v", err)
+			}
+			if len(ingested.Inventory.BlockDevices) != len(payload.Inventory.BlockDevices) {
+				t.Fatalf("unexpected devices: %+v", ingested.Inventory.BlockDevices)
+			}
+			keysByName := make(map[string]string, len(ingested.Inventory.BlockDevices))
+			for _, device := range ingested.Inventory.BlockDevices {
+				keysByName[device.DeviceName] = device.Key
+			}
+			if keysByName["/dev/sda"] != uniqueKey || keysByName["/dev/sdb"] == "" || keysByName["/dev/sdc"] == "" ||
+				keysByName["/dev/sdb"] == keysByName["/dev/sdc"] {
+				t.Fatalf("unexpected device keys: %v", keysByName)
+			}
+			health := ingested.Metrics.StorageHealth
+			if len(health) != 1 || health[0].BlockDeviceKey != uniqueKey || health[0].SMARTStatus != "passed" {
+				t.Fatalf("unexpected storage health: %+v", health)
+			}
+		})
 	}
 }
 

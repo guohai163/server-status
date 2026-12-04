@@ -214,6 +214,38 @@ func TestMergeSMARTAddsRAIDMember(t *testing.T) {
 	}
 }
 
+func TestMergeSMARTKeepsDuplicateIdentifiersOnTheirOwnDevices(t *testing.T) {
+	const sharedWWID = "shared"
+	inventory := []report.BlockDevice{
+		{Key: sharedWWID, WWN: sharedWWID, DeviceName: "/dev/sdb", SizeBytes: 5000},
+		{Key: sharedWWID, WWN: sharedWWID, DeviceName: "/dev/sdc", SizeBytes: 2000},
+		{Key: sharedWWID + "|/dev/sdc", DeviceName: "/dev/sdd", SizeBytes: 1000},
+	}
+	document := smartctlDocument{
+		Device: smartDevice{Name: "/dev/sdc"}, LogicalUnitID: sharedWWID,
+	}
+	document.UserCapacity.Bytes = "2000"
+	devices, health := mergeSMARTSamples(inventory, []smartSample{{device: document.Device, doc: document, ok: true}})
+	if len(devices) != 3 || len(health) != 1 {
+		t.Fatalf("unexpected merged counts: devices=%+v health=%+v", devices, health)
+	}
+	byName := make(map[string]report.BlockDevice, len(devices))
+	keys := make(map[string]bool, len(devices))
+	for _, device := range devices {
+		byName[device.DeviceName] = device
+		if keys[device.Key] {
+			t.Fatalf("duplicate device key %q", device.Key)
+		}
+		keys[device.Key] = true
+	}
+	if byName["/dev/sdb"].SizeBytes != 5000 || health[0].BlockDeviceKey != byName["/dev/sdc"].Key {
+		t.Fatalf("SMART sample matched the wrong device: devices=%+v health=%+v", devices, health)
+	}
+	if byName["/dev/sdd"].Key != inventory[2].Key {
+		t.Fatalf("unique device key changed: %+v", byName["/dev/sdd"])
+	}
+}
+
 func TestCollectHWMONTemperatures(t *testing.T) {
 	root := t.TempDir()
 	chip := filepath.Join(root, "hwmon0")

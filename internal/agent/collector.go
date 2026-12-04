@@ -89,14 +89,15 @@ func (collector *Collector) Collect(ctx context.Context, config Config) (report.
 			SizeBytes: virtualMemory.Total,
 		}}
 	}
-	blockDevices, err := collectBlockDevices()
+	blockDevices, err := collectBlockDevices("/sys")
 	if err != nil {
 		return report.Report{}, err
 	}
-	storageHealth := []report.StorageHealth(nil)
+	var smartSamples []smartSample
 	if smartctlPath, lookupErr := exec.LookPath("smartctl"); lookupErr == nil {
-		blockDevices, storageHealth = collectStorageHealth(ctx, smartctlPath, blockDevices)
+		smartSamples = collectSMARTSamples(ctx, smartctlPath)
 	}
+	blockDevices, storageHealth := mergeSMARTSamples(blockDevices, smartSamples)
 	raidControllers := collectRAIDStatus(ctx)
 	diskMetrics, err := collector.collectDisk(ctx, blockDevices)
 	if err != nil {
@@ -557,8 +558,9 @@ func cleanDMIValue(value string) string {
 	}
 }
 
-func collectBlockDevices() ([]report.BlockDevice, error) {
-	entries, err := os.ReadDir("/sys/block")
+func collectBlockDevices(sysRoot string) ([]report.BlockDevice, error) {
+	blockRoot := filepath.Join(sysRoot, "block")
+	entries, err := os.ReadDir(blockRoot)
 	if err != nil {
 		return nil, fmt.Errorf("read /sys/block: %w", err)
 	}
@@ -568,7 +570,7 @@ func collectBlockDevices() ([]report.BlockDevice, error) {
 		if strings.HasPrefix(name, "loop") || strings.HasPrefix(name, "ram") || strings.HasPrefix(name, "fd") || strings.HasPrefix(name, "sr") {
 			continue
 		}
-		base := filepath.Join("/sys/block", name)
+		base := filepath.Join(blockRoot, name)
 		sizeSectors, _ := strconv.ParseUint(readTrimmed(filepath.Join(base, "size")), 10, 64)
 		rotationalValue := readTrimmed(filepath.Join(base, "queue", "rotational"))
 		var rotational *bool
@@ -583,7 +585,7 @@ func collectBlockDevices() ([]report.BlockDevice, error) {
 		if model == "" {
 			model = fallbackBlockModel(name, vendor)
 		}
-		key := firstNonEmpty(serial, wwn, name)
+		key := firstNonEmpty(iscsiBlockDeviceKey(sysRoot, base), serial, wwn, name)
 		result = append(result, report.BlockDevice{
 			Key:          key,
 			DeviceName:   "/dev/" + name,
@@ -596,8 +598,36 @@ func collectBlockDevices() ([]report.BlockDevice, error) {
 			Rotational:   rotational,
 		})
 	}
-	sort.Slice(result, func(i, j int) bool { return result[i].Key < result[j].Key })
 	return result, nil
+}
+
+func iscsiBlockDeviceKey(sysRoot, blockPath string) string {
+	device, err := filepath.EvalSymlinks(filepath.Join(blockPath, "device"))
+	if err != nil {
+		return ""
+	}
+	scsiAddress := strings.Split(filepath.Base(device), ":")
+	if len(scsiAddress) != 4 {
+		return ""
+	}
+	lun, err := strconv.ParseUint(scsiAddress[3], 10, 64)
+	if err != nil {
+		return ""
+	}
+	for _, component := range strings.Split(filepath.Dir(device), string(filepath.Separator)) {
+		sessionNumber, ok := strings.CutPrefix(component, "session")
+		if !ok {
+			continue
+		}
+		if _, err := strconv.ParseUint(sessionNumber, 10, 64); err != nil {
+			continue
+		}
+		target := readTrimmed(filepath.Join(sysRoot, "class", "iscsi_session", component, "targetname"))
+		if target != "" {
+			return "iscsi:" + target + ":lun:" + strconv.FormatUint(lun, 10)
+		}
+	}
+	return ""
 }
 
 func fallbackBlockModel(name, vendor string) string {

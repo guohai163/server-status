@@ -12,6 +12,55 @@ import (
 	"github.com/shirou/gopsutil/v4/disk"
 )
 
+func TestCollectBlockDevicesUsesISCSITargetAndLUN(t *testing.T) {
+	root := t.TempDir()
+	blockRoot := filepath.Join(root, "block")
+	sessionRoot := filepath.Join(root, "class", "iscsi_session")
+	const sharedWWID = "naa.60000000000000000e00000000010001"
+	fixtures := []struct {
+		name, session, address, target, key string
+	}{
+		{"sdb", "session6", "7:0:0:1", "iqn.2019-10.io.longhorn:pvc-one", "iscsi:iqn.2019-10.io.longhorn:pvc-one:lun:1"},
+		{"sdc", "session44", "8:0:0:1", "iqn.2019-10.io.longhorn:pvc-two", "iscsi:iqn.2019-10.io.longhorn:pvc-two:lun:1"},
+		{"sdd", "session44", "8:0:0:2", "iqn.2019-10.io.longhorn:pvc-two", "iscsi:iqn.2019-10.io.longhorn:pvc-two:lun:2"},
+		{"sde", "host9", "9:0:0:1", "", sharedWWID},
+	}
+	for _, fixture := range fixtures {
+		block := filepath.Join(blockRoot, fixture.name)
+		device := filepath.Join(root, "devices", fixture.session, "target", fixture.address)
+		for _, directory := range []string{block, device, filepath.Join(sessionRoot, fixture.session)} {
+			if err := os.MkdirAll(directory, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Symlink(device, filepath.Join(block, "device")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(device, "wwid"), []byte(sharedWWID+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if fixture.target != "" {
+			if err := os.WriteFile(filepath.Join(sessionRoot, fixture.session, "targetname"), []byte(fixture.target+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	devices, err := collectBlockDevices(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(devices) != len(fixtures) {
+		t.Fatalf("got %d block devices, want %d", len(devices), len(fixtures))
+	}
+	for index, fixture := range fixtures {
+		device := devices[index]
+		if device.Key != fixture.key || device.WWN != sharedWWID {
+			t.Errorf("%s: got key %q and WWID %q, want %q and %q", fixture.name, device.Key, device.WWN, fixture.key, sharedWWID)
+		}
+	}
+}
+
 func TestParseDMIMemoryModules(t *testing.T) {
 	input := `
 Memory Device

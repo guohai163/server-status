@@ -33,18 +33,18 @@ type smartctlDocument struct {
 		ExitStatus int      `json:"exit_status"`
 		Output     []string `json:"output"`
 	} `json:"smartctl"`
-	Device        smartDevice `json:"device"`
-	ModelFamily   string      `json:"model_family"`
-	ModelName     string      `json:"model_name"`
-	SerialNumber  string      `json:"serial_number"`
-	Firmware      string      `json:"firmware_version"`
-	SCSIVendor    string      `json:"scsi_vendor"`
-	SCSIProduct   string      `json:"scsi_product"`
-	SCSIModelName string      `json:"scsi_model_name"`
-	LogicalUnitID string      `json:"logical_unit_id"`
-	RotationRate  *uint64     `json:"rotation_rate"`
+	Device           smartDevice `json:"device"`
+	ModelFamily      string      `json:"model_family"`
+	ModelName        string      `json:"model_name"`
+	SerialNumber     string      `json:"serial_number"`
+	Firmware         string      `json:"firmware_version"`
+	SCSIVendor       string      `json:"scsi_vendor"`
+	SCSIProduct      string      `json:"scsi_product"`
+	SCSIModelName    string      `json:"scsi_model_name"`
+	LogicalUnitID    string      `json:"logical_unit_id"`
+	RotationRate     *uint64     `json:"rotation_rate"`
 	LogicalBlockSize json.Number `json:"logical_block_size"`
-	UserCapacity  struct {
+	UserCapacity     struct {
 		Bytes json.Number `json:"bytes"`
 	} `json:"user_capacity"`
 	SMARTSupport struct {
@@ -70,12 +70,12 @@ type smartctlDocument struct {
 		} `json:"summary"`
 	} `json:"ata_smart_error_log"`
 	NVMeHealth struct {
-		CriticalWarning json.Number `json:"critical_warning"`
-		Temperature     *float64    `json:"temperature"`
-		PercentageUsed  *float64    `json:"percentage_used"`
-		MediaErrors     json.Number `json:"media_errors"`
-		ErrorLogEntries json.Number `json:"num_err_log_entries"`
-		PowerOnHours    json.Number `json:"power_on_hours"`
+		CriticalWarning  json.Number `json:"critical_warning"`
+		Temperature      *float64    `json:"temperature"`
+		PercentageUsed   *float64    `json:"percentage_used"`
+		MediaErrors      json.Number `json:"media_errors"`
+		ErrorLogEntries  json.Number `json:"num_err_log_entries"`
+		PowerOnHours     json.Number `json:"power_on_hours"`
 		DataUnitsWritten struct {
 			Value json.Number `json:"value"`
 		} `json:"data_units_written"`
@@ -112,13 +112,13 @@ type smartSample struct {
 	ok     bool
 }
 
-func collectStorageHealth(ctx context.Context, smartctlPath string, inventory []report.BlockDevice) ([]report.BlockDevice, []report.StorageHealth) {
+func collectSMARTSamples(ctx context.Context, smartctlPath string) []smartSample {
 	scanContext, cancel := context.WithTimeout(ctx, 10*time.Second)
 	output, _ := exec.CommandContext(scanContext, smartctlPath, "--scan-open", "--json").Output()
 	cancel()
 	devices := parseSMARTScan(output)
 	if len(devices) == 0 {
-		return inventory, nil
+		return nil
 	}
 
 	samples := make([]smartSample, len(devices))
@@ -141,7 +141,7 @@ func collectStorageHealth(ctx context.Context, smartctlPath string, inventory []
 		}()
 	}
 	group.Wait()
-	return mergeSMARTSamples(inventory, samples)
+	return samples
 }
 
 func smartctlDeviceArgs(device smartDevice) []string {
@@ -198,8 +198,7 @@ func parseSMARTDocument(data []byte) (smartctlDocument, error) {
 
 func mergeSMARTSamples(inventory []report.BlockDevice, samples []smartSample) ([]report.BlockDevice, []report.StorageHealth) {
 	devices := append([]report.BlockDevice(nil), inventory...)
-	health := make([]report.StorageHealth, 0, len(samples))
-	seenHealth := make(map[string]struct{}, len(samples))
+	healthByDevice := make(map[int]smartctlDocument, len(samples))
 	for _, sample := range samples {
 		if !sample.ok {
 			continue
@@ -208,15 +207,18 @@ func mergeSMARTSamples(inventory []report.BlockDevice, samples []smartSample) ([
 		index := matchBlockDevice(devices, device)
 		if index >= 0 {
 			mergeBlockDevice(&devices[index], device)
-			device = devices[index]
 		} else {
+			index = len(devices)
 			devices = append(devices, device)
 		}
-		if _, exists := seenHealth[device.Key]; exists {
-			continue
+		if _, exists := healthByDevice[index]; !exists {
+			healthByDevice[index] = sample.doc
 		}
-		seenHealth[device.Key] = struct{}{}
-		health = append(health, storageHealthFromSMART(device.Key, sample.doc))
+	}
+	report.DisambiguateBlockDeviceKeys(devices)
+	var health []report.StorageHealth
+	for index, document := range healthByDevice {
+		health = append(health, storageHealthFromSMART(devices[index].Key, document))
 	}
 	sort.Slice(devices, func(i, j int) bool { return devices[i].Key < devices[j].Key })
 	sort.Slice(health, func(i, j int) bool { return health[i].BlockDeviceKey < health[j].BlockDeviceKey })
@@ -251,13 +253,26 @@ func blockDeviceFromSMART(scanned smartDevice, document smartctlDocument) report
 
 func matchBlockDevice(devices []report.BlockDevice, candidate report.BlockDevice) int {
 	for index, device := range devices {
-		if candidate.SerialNumber != "" && candidate.SerialNumber == device.SerialNumber ||
-			candidate.WWN != "" && candidate.WWN == device.WWN ||
-			candidate.DeviceName != "" && candidate.DeviceName == device.DeviceName && !candidate.RAIDPassthrough {
+		if candidate.DeviceName != "" && candidate.DeviceName == device.DeviceName &&
+			candidate.RAIDPassthrough == device.RAIDPassthrough &&
+			(!candidate.RAIDPassthrough || candidate.SMARTDeviceType == device.SMARTDeviceType) {
 			return index
 		}
 	}
-	return -1
+	match := -1
+	for index, device := range devices {
+		if candidate.RAIDPassthrough && device.RAIDPassthrough {
+			continue
+		}
+		if (candidate.SerialNumber != "" && candidate.SerialNumber == device.SerialNumber) ||
+			(candidate.WWN != "" && candidate.WWN == device.WWN) {
+			if match >= 0 {
+				return -1
+			}
+			match = index
+		}
+	}
+	return match
 }
 
 func mergeBlockDevice(target *report.BlockDevice, source report.BlockDevice) {

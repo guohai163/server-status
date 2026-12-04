@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.31.1 - 2026-12-04
+
+### Fixed
+- Identify iSCSI block devices by target and LUN so different volumes with the same WWID can be reported together.
+- Disambiguate block device keys in older Agent reports so affected nodes can receive the automatic update. Omit SMART samples whose device cannot be identified.
+
 ## v0.31.0 - 2026-12-04
 
 ### Added

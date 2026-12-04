@@ -137,8 +137,18 @@ func (api *API) report(response http.ResponseWriter, request *http.Request) {
 		writeError(response, http.StatusForbidden, "agent id does not match token")
 		return
 	}
-	if err := payload.Validate(time.Now().UTC()); err != nil {
-		writeError(response, http.StatusUnprocessableEntity, err.Error())
+	comparison, comparable := appversion.Compare(payload.Agent.AgentVersion, api.latestAgentVersion)
+	updateAvailable := comparable && comparison < 0
+	now := time.Now().UTC()
+	validationErr := payload.Validate(now)
+	if validationErr != nil && updateAvailable && payload.RepairLegacyBlockDeviceKeys() {
+		validationErr = payload.Validate(now)
+		if validationErr == nil {
+			api.logger.Info("disambiguated device keys from older agent", "node_id", auth.NodeID, "agent_version", payload.Agent.AgentVersion)
+		}
+	}
+	if validationErr != nil {
+		writeError(response, http.StatusUnprocessableEntity, validationErr.Error())
 		return
 	}
 	if err := api.store.Ingest(ctx, auth, payload); err != nil {
@@ -154,7 +164,7 @@ func (api *API) report(response http.ResponseWriter, request *http.Request) {
 		Status:   "accepted",
 		BucketAt: payload.CollectedAt.UTC().Truncate(time.Minute),
 	}
-	if comparison, ok := appversion.Compare(payload.Agent.AgentVersion, api.latestAgentVersion); ok && comparison < 0 {
+	if updateAvailable {
 		receipt.AgentUpdate = &report.AgentUpdate{Version: api.latestAgentVersion}
 	}
 	writeJSON(response, http.StatusAccepted, receipt)
