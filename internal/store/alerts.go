@@ -681,25 +681,10 @@ func (store *Store) ListAlerts(ctx context.Context, options AlertListOptions) (A
 	alerts := make([]AlertEvent, 0, options.Limit+1)
 	now := time.Now().UTC()
 	for rows.Next() {
-		var item AlertEvent
-		var detailsJSON []byte
-		if err := rows.Scan(
-			&item.AlertID, &item.NodeID, &item.Hostname, &item.DisplayName, &item.PrimaryIP,
-			&item.Category, &item.ResourceKey, &item.Severity, &item.Title, &detailsJSON,
-			&item.OpenedAt, &item.LastObservedAt, &item.ResolvedAt,
-		); err != nil {
-			return AlertList{}, fmt.Errorf("scan alert: %w", err)
+		item, err := scanAlertEvent(rows, now)
+		if err != nil {
+			return AlertList{}, err
 		}
-		if err := json.Unmarshal(detailsJSON, &item.Details); err != nil {
-			return AlertList{}, fmt.Errorf("decode alert details: %w", err)
-		}
-		item.State = "open"
-		end := now
-		if item.ResolvedAt != nil {
-			item.State = "resolved"
-			end = *item.ResolvedAt
-		}
-		item.DurationSeconds = max(0, int64(end.Sub(item.OpenedAt).Seconds()))
 		alerts = append(alerts, item)
 	}
 	if err := rows.Err(); err != nil {
@@ -727,13 +712,41 @@ func (store *Store) ListAlerts(ctx context.Context, options AlertListOptions) (A
 	return result, nil
 }
 
-const alertListSQL = `
+func scanAlertEvent(row scanner, now time.Time, additionalColumns ...any) (AlertEvent, error) {
+	var item AlertEvent
+	var detailsJSON []byte
+	destinations := []any{
+		&item.AlertID, &item.NodeID, &item.Hostname, &item.DisplayName, &item.PrimaryIP,
+		&item.Category, &item.ResourceKey, &item.Severity, &item.Title, &detailsJSON,
+		&item.OpenedAt, &item.LastObservedAt, &item.ResolvedAt,
+	}
+	if err := row.Scan(append(destinations, additionalColumns...)...); err != nil {
+		return AlertEvent{}, fmt.Errorf("scan alert: %w", err)
+	}
+	if err := json.Unmarshal(detailsJSON, &item.Details); err != nil {
+		return AlertEvent{}, fmt.Errorf("decode alert details: %w", err)
+	}
+	item.State = "open"
+	end := now
+	if item.ResolvedAt != nil {
+		item.State = "resolved"
+		end = *item.ResolvedAt
+	}
+	item.DurationSeconds = max(0, int64(end.Sub(item.OpenedAt).Seconds()))
+	return item, nil
+}
+
+const alertListSQL = alertListColumnsSQL + alertListFromSQL
+
+const alertListColumnsSQL = `
 	SELECT alert.id::text, alert.node_id::text, node.hostname,
 	       COALESCE(node.display_name, ''),
 	       COALESCE(CASE WHEN primary_address.is_preferred THEN primary_address.address END,
 	                NULLIF(node.labels->>'server_status.primary_ip', ''), primary_address.address, ''),
 	       alert.category, alert.resource_key, alert.severity, alert.title, alert.details,
-	       alert.opened_at, alert.last_observed_at, alert.resolved_at
+	       alert.opened_at, alert.last_observed_at, alert.resolved_at`
+
+const alertListFromSQL = `
 	  FROM monitoring.alert_events alert
 	  JOIN monitoring.nodes node ON node.id = alert.node_id
 	  LEFT JOIN monitoring.node_network_preferences network_preference

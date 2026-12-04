@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.31.0 - 2026-12-04
+
+### Added
+- Add an operations dashboard with fleet health, active alerts, and seven resource Top 5 bar charts for CPU, memory, filesystem usage, network receive/send, and disk read/write.
+- Filter the dashboard by environment and node tag, and open the corresponding node details or filtered alert log directly.
+
 ## v0.30.4 - 2026-12-02
 
 ### Fixed

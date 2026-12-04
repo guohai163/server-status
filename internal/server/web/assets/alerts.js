@@ -1,6 +1,8 @@
 (() => {
   "use strict";
 
+  const { resourceName, alertValue, formatDuration } = window.ServerStatusAlerts;
+
   const state = {
     view: "open",
     alerts: [],
@@ -50,32 +52,6 @@
     return alert.display_name || alert.hostname || alert.primary_ip || "未命名节点";
   }
 
-  function resourceName(alert) {
-    return alert.details?.resource_name || alert.resource_key;
-  }
-
-  function alertValue(alert) {
-    const details = alert.details || {};
-    switch (alert.category) {
-      case "offline":
-        return "超过 3 分钟未上报";
-      case "filesystem":
-        return Number.isFinite(Number(details.used_percent)) ? `${Number(details.used_percent).toFixed(1)}% 已用` : "容量不足";
-      case "load":
-        return Number.isFinite(Number(details.normalized_load)) ? `${Number(details.normalized_load).toFixed(2)} / 线程` : "负载过高";
-      case "smart": {
-        const reasons = Array.isArray(details.risk_reasons) ? details.risk_reasons.join("、") : "";
-        return reasons || details.smart_status || "SMART 异常";
-      }
-      case "raid":
-        return details.state || "RAID 异常";
-      case "temperature":
-        return Number.isFinite(Number(details.temperature_celsius)) ? `${Number(details.temperature_celsius).toFixed(1)} °C` : "温度过高";
-      default:
-        return alert.title;
-    }
-  }
-
   function formatDate(value) {
     if (!value) return "--";
     const date = new Date(value);
@@ -83,18 +59,6 @@
     return new Intl.DateTimeFormat("zh-CN", {
       year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
     }).format(date).replaceAll("/", "-");
-  }
-
-  function formatDuration(seconds) {
-    let remaining = Math.max(0, Number(seconds) || 0);
-    const days = Math.floor(remaining / 86400);
-    remaining %= 86400;
-    const hours = Math.floor(remaining / 3600);
-    remaining %= 3600;
-    const minutes = Math.floor(remaining / 60);
-    if (days > 0) return `${days} 天 ${hours} 小时`;
-    if (hours > 0) return `${hours} 小时 ${minutes} 分钟`;
-    return `${minutes} 分钟`;
   }
 
   function buildURL(cursor = "") {
@@ -209,9 +173,13 @@
   async function loadNodes() {
     try {
       const payload = await readJSON(await fetch("/api/v1/nodes", { cache: "no-store" }));
+      const selectedNode = elements.node.value;
       const nodes = (payload.nodes || []).slice().sort((a, b) => displayNode(a).localeCompare(displayNode(b), "zh-CN"));
       const options = nodes.map((node) => `<option value="${escapeHTML(node.node_id)}">${escapeHTML(displayNode(node))}${node.primary_ip ? ` · ${escapeHTML(node.primary_ip)}` : ""}</option>`);
+      const linkedNode = elements.node.querySelector("[data-linked-node]");
+      if (linkedNode && nodes.some((node) => node.node_id === linkedNode.value)) linkedNode.remove();
       elements.node.insertAdjacentHTML("beforeend", options.join(""));
+      elements.node.value = selectedNode;
     } catch (_) {
       elements.node.disabled = true;
     }
@@ -239,6 +207,15 @@
     if (state.view === "open" && !document.hidden) loadAlerts(false);
   }, 30000);
 
+  const filters = new URLSearchParams(location.search);
+  const category = filters.get("category");
+  if (Object.hasOwn(categoryLabels, category)) elements.category.value = category;
+  const nodeID = (filters.get("node_id") || "").toLowerCase();
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(nodeID)) {
+    const option = new Option(nodeID, nodeID, false, true);
+    option.dataset.linkedNode = "";
+    elements.node.add(option);
+  }
   loadNodes();
   loadAlerts(false);
 })();

@@ -51,6 +51,8 @@ func (api *API) registerWebRoutes() {
 		}
 	}
 	api.mux.HandleFunc("GET /{$}", api.requireWebAccess(servePage("index.html")))
+	api.mux.HandleFunc("GET /dashboard", api.requireWebAccess(servePage("dashboard.html")))
+	api.mux.Handle("GET /dashboard/{$}", http.RedirectHandler("/dashboard", http.StatusTemporaryRedirect))
 	api.mux.HandleFunc("GET /alerts", api.requireWebAccess(servePage("alerts.html")))
 	// Use /alerts so browser Basic credentials apply to the site's top-level paths.
 	api.mux.Handle("GET /alerts/{$}", http.RedirectHandler("/alerts", http.StatusTemporaryRedirect))

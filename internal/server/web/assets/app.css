@@ -480,7 +480,7 @@ button { color: inherit; }
   .range-button { flex: 1 0 43px; }
   .chart-panel { padding: 12px; }
   .chart-wrap { height: 230px; }
-  .topbar-actions { gap: 7px; }
+  .topbar-actions { flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
   .command-button { padding: 0 10px; }
   .node-dialog { width: calc(100% - 20px); max-height: calc(100vh - 20px); }
   .preference-dialog { width: calc(100% - 20px); }

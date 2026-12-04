@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>运维看板 · Server Status</title>
+  <link rel="icon" href="/assets/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="stylesheet" href="/assets/app.css">
+  <link rel="stylesheet" href="/assets/dashboard.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="返回节点状态">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span><strong>Server Status</strong><small>运维看板</small></span>
+      </a>
+      <nav class="topbar-actions" aria-label="主导航">
+        <a class="secondary-button" href="/">节点状态</a>
+        <a class="command-button" href="/dashboard" aria-current="page">运维看板</a>
+        <a class="secondary-button" href="/alerts">告警日志</a>
+      </nav>
+    </div>
+  </header>
+  <main class="app-shell dashboard-shell">
+    <div class="page-heading dashboard-heading">
+      <div>
+        <h1>运维看板</h1>
+        <p id="dashboard-updated-at"></p>
+      </div>
+      <button id="dashboard-refresh" class="secondary-button" type="button">刷新数据</button>
+    </div>
+
+    <div id="dashboard-filters" class="dashboard-filters" hidden>
+      <div class="dashboard-filter">
+        <span id="dashboard-environment-label">环境</span>
+        <div id="dashboard-environments" class="dashboard-filter-options" role="group" aria-labelledby="dashboard-environment-label"></div>
+      </div>
+      <div class="dashboard-filter">
+        <span id="dashboard-tag-label">标签</span>
+        <div id="dashboard-tags" class="dashboard-filter-options" role="group" aria-labelledby="dashboard-tag-label"></div>
+      </div>
+    </div>
+    <p id="dashboard-status" class="dashboard-status" role="status">正在读取运维数据</p>
+
+    <div id="dashboard-content" hidden>
+      <section class="alert-summary dashboard-summary" aria-label="节点状态">
+        <div class="alert-summary-item"><span>监控中</span><strong id="dashboard-monitored">—</strong></div>
+        <div class="alert-summary-item dashboard-normal"><span>正常</span><strong id="dashboard-normal">—</strong></div>
+        <div class="alert-summary-item warning"><span>在线有告警</span><strong id="dashboard-alerting">—</strong></div>
+        <div class="alert-summary-item critical"><span>离线</span><strong id="dashboard-offline">—</strong></div>
+      </section>
+
+      <section class="dashboard-panel" aria-labelledby="dashboard-alerts-title">
+        <div class="dashboard-panel-heading">
+          <h2 id="dashboard-alerts-title">待处理异常 <span id="dashboard-alert-total"></span></h2>
+          <a class="alert-node-link" href="/alerts">告警日志</a>
+        </div>
+        <div id="dashboard-alerts"></div>
+      </section>
+
+      <section class="dashboard-rankings" aria-labelledby="dashboard-rankings-title">
+        <h2 id="dashboard-rankings-title">资源 TOP 5</h2>
+        <div id="dashboard-cards" class="dashboard-card-grid"></div>
+      </section>
+    </div>
+  </main>
+  <script src="/assets/alert-format.js" defer></script>
+  <script src="/assets/dashboard.js" defer></script>
+</body>
+</html>

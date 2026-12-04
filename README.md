@@ -95,6 +95,12 @@ flowchart TD
 
 详细表结构见 [docs/database-design.md](docs/database-design.md)。
 
+## 运维看板
+
+在顶栏选择「运维看板」或访问 `/dashboard`。可按环境和节点标签筛选监控状态、待处理异常和七张资源 TOP 5 卡片。点击排行中的节点可打开单机详情，点击异常可打开对应节点和类别的告警日志。
+
+CPU、内存、主网卡收发和磁盘读写使用近 5 分钟样本的均值。文件系统卡片列出每台在线节点使用率最高的可写挂载点，并显示剩余空间。没有有效样本的节点从对应排行中排除。
+
 ## 构建与测试
 
 开发机需要 Go 1.25：
@@ -268,13 +274,15 @@ macOS 节点在“添加节点”中选择 `macOS 11 及以上`。生成的命�
 | --- | --- | --- | --- |
 | `GET` | `/healthz` | 无 | 检查中心进程存活 |
 | `GET` | `/readyz` | 无 | 检查数据库和迁移就绪 |
-| `GET` | `/` | 看板密钥 | Web 节点状态看板 |
+| `GET` | `/` | 看板密钥 | Web 节点状态列表 |
+| `GET` | `/dashboard` | 看板密钥 | 运维总览、待处理异常和资源 TOP 5 |
 | `GET` | `/alerts` | 看板密钥 | 当前告警与历史记录页面 |
 | `GET` | `/assets/*` | 看板密钥 | 页面静态资源 |
 | `GET` | `/install-agent.sh` | 无 | 获取无凭据的 Agent 安装器 |
 | `GET` | `/install-agent-macos.sh` | 无 | 获取无凭据的 macOS Agent 安装器 |
 | `GET` | `/agent/releases/{version}/{asset}` | 无 | 获取中心校验并缓存的 Agent Release 资产 |
 | `GET` | `/api/v1/homepage` | 看板密钥 | 返回正常、离线和异常告警服务器数量，配置见 [Homepage 文档](docs/homepage.md) |
+| `GET` | `/api/v1/dashboard` | 看板密钥 | 运维看板数据，支持 `environment` 和 `tag` 筛选 |
 | `GET` | `/api/v1/nodes` | 看板密钥 | 查询所有节点最新卡片数据 |
 | `GET` | `/api/v1/alerts?state=open` | 看板密钥 | 查询告警。支持 `state/category/severity/node_id/range/limit/cursor`，历史范围为 `24h/7d/30d/90d/365d` |
 | `GET` | `/api/v1/nodes/{node_id}` | 看板密钥 | 查询节点完整硬件与运行状态 |

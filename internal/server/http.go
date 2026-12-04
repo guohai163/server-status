@@ -38,6 +38,7 @@ type dataStore interface {
 	Ingest(context.Context, store.NodeAuth, report.Report) error
 	RegisterNode(context.Context, store.RegisterNodeInput) (store.NodeCredentials, error)
 	GetHomepageSummary(context.Context) (store.HomepageSummary, error)
+	GetDashboard(context.Context, store.DashboardOptions) (store.Dashboard, error)
 	ListNodes(context.Context) ([]store.NodeSummary, error)
 	GetNode(context.Context, string) (store.NodeDetail, error)
 	DeleteNode(context.Context, string) error
@@ -67,6 +68,7 @@ func NewAPI(database dataStore, config Config, logger *slog.Logger) *API {
 	api.mux.HandleFunc("GET /readyz", api.ready)
 	api.mux.HandleFunc("POST /api/v1/reports", api.report)
 	api.mux.HandleFunc("GET /api/v1/homepage", api.requireWebAccess(api.homepageSummary))
+	api.mux.HandleFunc("GET /api/v1/dashboard", api.requireWebAccess(api.dashboard))
 	api.mux.HandleFunc("GET /api/v1/nodes", api.requireWebAccess(api.listNodes))
 	api.mux.HandleFunc("GET /api/v1/alerts", api.requireWebAccess(api.listAlerts))
 	api.mux.HandleFunc("GET /api/v1/nodes/{nodeID}", api.requireWebAccess(api.getNode))

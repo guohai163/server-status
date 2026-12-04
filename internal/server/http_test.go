@@ -28,6 +28,8 @@ type fakeStore struct {
 	registered                  bool
 	homepageSummary             store.HomepageSummary
 	homepageSummaryErr          error
+	dashboard                   store.Dashboard
+	dashboardOptions            store.DashboardOptions
 	nodes                       []store.NodeSummary
 	nodeDetails                 map[string]store.NodeDetail
 	deletedNodeID               string
@@ -85,6 +87,10 @@ func (fake *fakeStore) ListNodes(context.Context) ([]store.NodeSummary, error) {
 }
 func (fake *fakeStore) GetHomepageSummary(context.Context) (store.HomepageSummary, error) {
 	return fake.homepageSummary, fake.homepageSummaryErr
+}
+func (fake *fakeStore) GetDashboard(_ context.Context, options store.DashboardOptions) (store.Dashboard, error) {
+	fake.dashboardOptions = options
+	return fake.dashboard, nil
 }
 
 func (fake *fakeStore) GetNode(_ context.Context, nodeID string) (store.NodeDetail, error) {
@@ -241,7 +247,8 @@ func TestDashboardRoutesRequireWebAccessKey(t *testing.T) {
 	handler := api.Handler()
 	nodePath := "/api/v1/nodes/10000000-0000-4000-8000-000000000001"
 	for _, path := range []string{
-		"/", "/alerts", "/assets/app.js", "/api/v1/homepage",
+		"/", "/alerts", "/dashboard", "/assets/app.js", "/assets/dashboard.js", "/assets/dashboard.css",
+		"/api/v1/homepage", "/api/v1/dashboard",
 		"/api/v1/nodes", "/api/v1/alerts", nodePath, nodePath + "/history",
 		nodePath + "/network-usage",
 	} {
@@ -295,7 +302,8 @@ func TestBlankWebAccessKeyAllowsAnonymousDashboardReads(t *testing.T) {
 	t.Cleanup(api.Close)
 	handler := api.Handler()
 	for _, path := range []string{
-		"/", "/alerts", "/assets/app.js", "/api/v1/homepage", "/api/v1/nodes", "/api/v1/alerts",
+		"/", "/alerts", "/dashboard", "/assets/app.js", "/assets/dashboard.js", "/assets/dashboard.css",
+		"/api/v1/homepage", "/api/v1/dashboard", "/api/v1/nodes", "/api/v1/alerts",
 	} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
@@ -328,6 +336,35 @@ func TestHomepageSummaryReturnsCounts(t *testing.T) {
 	}
 	if payload != database.homepageSummary {
 		t.Fatalf("unexpected Homepage summary: %+v", payload)
+	}
+}
+
+func TestOperationsDashboardReturnsScopedData(t *testing.T) {
+	api, database := testAPI()
+	t.Cleanup(api.Close)
+	database.dashboard = store.Dashboard{
+		Summary: store.DashboardSummary{Monitored: 3, Normal: 1, Alerting: 1, Offline: 1},
+		Rankings: map[string]store.DashboardRanking{
+			"cpu": {SampleCount: 2, Entries: []store.DashboardRankingEntry{{Hostname: "db", Value: 91}}},
+		},
+	}
+	request := webTestRequest("/api/v1/dashboard?environment=production&tag=Database+Fleet")
+	response := httptest.NewRecorder()
+	api.Handler().ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", response.Code, response.Body.String())
+	}
+	if want := (store.DashboardOptions{Environment: "production", Tag: "Database Fleet"}); database.dashboardOptions != want {
+		t.Fatalf("store received %+v, want %+v", database.dashboardOptions, want)
+	}
+	var dashboard store.Dashboard
+	if err := json.NewDecoder(response.Body).Decode(&dashboard); err != nil {
+		t.Fatal(err)
+	}
+	cpu := dashboard.Rankings["cpu"]
+	if dashboard.Summary != database.dashboard.Summary || cpu.SampleCount != 2 ||
+		len(cpu.Entries) != 1 || cpu.Entries[0].Value != 91 {
+		t.Fatalf("unexpected dashboard: %+v", dashboard)
 	}
 }
 
