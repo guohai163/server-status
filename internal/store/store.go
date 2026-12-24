@@ -13,6 +13,7 @@ import (
 	"github.com/guohai/server-status/internal/id"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/sync/semaphore"
 )
 
 var (
@@ -28,7 +29,11 @@ const (
 )
 
 type Store struct {
-	pool *pgxpool.Pool
+	pool    *pgxpool.Pool
+	traffic primaryTrafficCache
+	// The maintenance function takes exclusive partition locks in the reverse
+	// order of the traffic scan. Only serialize these two background tasks.
+	partitionGate *semaphore.Weighted
 }
 
 type NodeAuth struct {
@@ -70,7 +75,7 @@ func New(ctx context.Context, databaseURL string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create database pool: %w", err)
 	}
-	result := &Store{pool: pool}
+	result := &Store{pool: pool, partitionGate: semaphore.NewWeighted(1)}
 	if err := result.Ready(ctx); err != nil {
 		pool.Close()
 		return nil, err
@@ -214,6 +219,10 @@ func (store *Store) RegisterNode(ctx context.Context, input RegisterNodeInput) (
 }
 
 func (store *Store) MaintainPartitions(ctx context.Context) error {
+	if err := store.partitionGate.Acquire(ctx, 1); err != nil {
+		return err
+	}
+	defer store.partitionGate.Release(1)
 	if _, err := store.pool.Exec(ctx, `SELECT * FROM monitoring.maintain_partitions(CURRENT_TIMESTAMP)`); err != nil {
 		return fmt.Errorf("maintain partitions: %w", err)
 	}

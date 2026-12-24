@@ -169,11 +169,11 @@
   function osFilterLabel(node) {
     return osFilterValue(node) === "__unknown__" ? "待采集" : String(node.os_name).trim();
   }
-  function formatTime(value, includeSeconds) {
+  function formatTime(value, includeSeconds, timeZone) {
     if (!value) return "--";
     return new Intl.DateTimeFormat("zh-CN", {
       month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
-      second: includeSeconds ? "2-digit" : undefined, hour12: false
+      second: includeSeconds ? "2-digit" : undefined, hour12: false, timeZone
     }).format(new Date(value));
   }
   function displayName(node) { return node.display_name || node.hostname; }
@@ -250,10 +250,14 @@
   function cardNetworkUsage(usage) {
     if (!usage) return '<div class="card-traffic">未设置主网卡</div>';
     const periods = [["昨日", usage.yesterday_bytes], ["今日", usage.today_bytes], ["本月", usage.month_to_date_bytes]];
+    if (!usage.as_of && periods.every(([, bytes]) => !hasValue(bytes))) {
+      return '<div class="card-traffic">主网卡流量统计更新中</div>';
+    }
+    const asOf = usage.as_of ? ` · 统计截至 ${escapeHTML(formatTime(usage.as_of, true, "Asia/Shanghai"))}` : "";
     const totals = periods.map(([label, bytes]) => {
       return `<span>${label} <strong>${hasValue(bytes) ? formatBytes(bytes) : "—"}</strong></span>`;
     }).join("");
-    return `<div class="card-traffic" aria-label="主网卡收发总量，按北京时间统计" title="主网卡收发总量 · 北京时间">
+    return `<div class="card-traffic" aria-label="主网卡收发总量，按北京时间统计" title="主网卡收发总量 · 北京时间${asOf}">
       <span>主网卡</span><div class="card-traffic-totals">${totals}</div>
     </div>`;
   }

@@ -58,6 +58,7 @@ func main() {
 		logger.Info("central server started", "address", config.ListenAddress, "latest_agent_version", appserver.Version)
 		serverErrors <- httpServer.ListenAndServe()
 	}()
+	go database.RunPrimaryTrafficRefresh(ctx, logger)
 	go appserver.RunMaintenance(ctx, database, logger)
 	go appserver.RunAlertEvaluation(ctx, database, logger)
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.31.2 - 2026-12-25
+
+### Fixed
+- Keep the node list available when primary-interface traffic totals are slow or unavailable. The central server refreshes those totals in the background.
+- Show when traffic totals were calculated and hide stale values after a day change or an interface switch.
+- Prevent traffic refresh and partition maintenance from competing for partition locks in the same server process.
+
 ## v0.31.1 - 2026-12-04
 
 ### Fixed

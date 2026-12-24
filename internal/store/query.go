@@ -55,6 +55,7 @@ type NodeSummary struct {
 	NetworkRXBytesPerSec  float64           `json:"network_rx_bytes_per_second"`
 	NetworkTXBytesPerSec  float64           `json:"network_tx_bytes_per_second"`
 
+	primaryInterfaceID  string
 	PrimaryNetworkUsage *PrimaryNetworkUsage `json:"primary_network_usage,omitempty"`
 }
 
@@ -303,16 +304,7 @@ func (store *Store) ListNodes(ctx context.Context) ([]NodeSummary, error) {
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate nodes: %w", err)
 	}
-	rows.Close()
-	if len(result) > 0 {
-		usage, err := store.listPrimaryNetworkUsage(ctx, time.Now())
-		if err != nil {
-			return nil, err
-		}
-		for i := range result {
-			result[i].PrimaryNetworkUsage = usage[result[i].NodeID]
-		}
-	}
+	store.traffic.attach(result, time.Now())
 	return result, nil
 }
 
@@ -486,7 +478,8 @@ const nodeSummarySQL = `
 		COALESCE(current_metric.disk_read_bytes_per_second, 0)::double precision,
 		COALESCE(current_metric.disk_write_bytes_per_second, 0)::double precision,
 		COALESCE(network_usage.rx_bytes_per_second, 0)::double precision,
-		COALESCE(network_usage.tx_bytes_per_second, 0)::double precision
+		COALESCE(network_usage.tx_bytes_per_second, 0)::double precision,
+		COALESCE(preferred_interface.id::text, '')
 	  FROM monitoring.v_node_status status
 	  JOIN monitoring.nodes node ON node.id = status.node_id
 	  JOIN monitoring.v_node_hardware_summary hardware ON hardware.node_id = status.node_id
@@ -498,6 +491,10 @@ const nodeSummarySQL = `
 	  LEFT JOIN monitoring.node_current_metrics current_metric ON current_metric.node_id = status.node_id
 	  LEFT JOIN monitoring.node_network_preferences network_preference
 	    ON network_preference.node_id = status.node_id
+	  LEFT JOIN monitoring.network_interfaces preferred_interface
+	    ON preferred_interface.id = network_preference.interface_id
+	   AND preferred_interface.node_id = network_preference.node_id
+	   AND preferred_interface.removed_at IS NULL
 	  LEFT JOIN LATERAL (
 		SELECT host(network_address.address)::text AS address,
 		       network_address.address AS sort_address,
@@ -577,7 +574,7 @@ func scanNodeSummary(row scanner) (NodeSummary, error) {
 		&item.MemoryModuleCount, &item.InventoryMemoryBytes, &item.MemoryModels,
 		&item.DiskCount, &item.DiskTotalBytes, &item.DiskModels,
 		&item.DiskUsagePercent, &item.DiskReadBytesPerSec, &item.DiskWriteBytesPerSec,
-		&item.NetworkRXBytesPerSec, &item.NetworkTXBytesPerSec,
+		&item.NetworkRXBytesPerSec, &item.NetworkTXBytesPerSec, &item.primaryInterfaceID,
 	)
 	if err != nil {
 		return NodeSummary{}, fmt.Errorf("scan node summary: %w", err)

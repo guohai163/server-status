@@ -89,6 +89,7 @@ flowchart TD
 - 分钟原始数据：按 UTC 天分区，保留 7 天。
 - 小时汇总：按 UTC 月分区，保留 24 个月。
 - 当前状态：每个节点、文件系统、网卡或 GPU 只保留一条最新记录，列表查询不扫描历史表。
+- 主网卡流量按北京时间统计昨日、今日和本月的收发总量。中心服务每轮统计结束约一分钟后开始下一轮。首次加载、切换主网卡或统计结果过期时，节点卡片会显示“主网卡流量统计更新中”，其他指标仍可查看。鼠标悬停在流量栏可查看统计时间。
 - 连续 3 分钟没有成功上报的节点显示为 `offline`。
 - 告警事件：离线、文件系统容量、负载、SMART、RAID 和温度异常按事件持续记录；已恢复事件保留 365 天，未恢复事件不清理。
 - 中心接受最多 24 小时的延迟数据，拒绝超过当前时间 5 分钟的未来数据。
@@ -197,7 +198,7 @@ SERVER_STATUS_DATABASE_URL=postgres://server_status_app:password@postgres:5432/s
 SERVER_STATUS_ADMIN_TOKEN=至少32位随机字符串
 SERVER_STATUS_WEB_ACCESS_KEY=另一条至少32位的随机字符串
 SERVER_STATUS_LISTEN_ADDR=:8080
-SERVER_STATUS_CENTRAL_IMAGE=ghcr.io/guohai163/server-status-central:0.30.3
+SERVER_STATUS_CENTRAL_IMAGE=ghcr.io/guohai163/server-status-central:0.31.2
 ```
 
 Admin Token 只用于节点注册、令牌轮换、节点删除和管理员查询。

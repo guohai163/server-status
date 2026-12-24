@@ -28,9 +28,10 @@ type NodeNetworkUsage struct {
 }
 
 type PrimaryNetworkUsage struct {
-	YesterdayBytes   *int64 `json:"yesterday_bytes"`
-	TodayBytes       *int64 `json:"today_bytes"`
-	MonthToDateBytes *int64 `json:"month_to_date_bytes"`
+	AsOf             time.Time `json:"as_of,omitzero"`
+	YesterdayBytes   *int64    `json:"yesterday_bytes"`
+	TodayBytes       *int64    `json:"today_bytes"`
+	MonthToDateBytes *int64    `json:"month_to_date_bytes"`
 }
 
 func networkUsageDay(now time.Time) time.Time {
@@ -134,7 +135,11 @@ const nodeNetworkUsageSQL = `
 	 GROUP BY 1
 `
 
-func (store *Store) listPrimaryNetworkUsage(ctx context.Context, now time.Time) (map[string]*PrimaryNetworkUsage, error) {
+func (store *Store) listPrimaryNetworkUsage(ctx context.Context, now time.Time) (map[trafficKey]PrimaryNetworkUsage, error) {
+	if err := store.partitionGate.Acquire(ctx, 1); err != nil {
+		return nil, err
+	}
+	defer store.partitionGate.Release(1)
 	today := networkUsageDay(now)
 	yesterday := today.AddDate(0, 0, -1)
 	monthStart := today.AddDate(0, 0, 1-today.Day())
@@ -144,14 +149,15 @@ func (store *Store) listPrimaryNetworkUsage(ctx context.Context, now time.Time) 
 		return nil, fmt.Errorf("query primary network usage: %w", err)
 	}
 	defer rows.Close()
-	result := make(map[string]*PrimaryNetworkUsage)
+	result := make(map[trafficKey]PrimaryNetworkUsage)
 	for rows.Next() {
-		var nodeID string
+		var key trafficKey
 		var usage PrimaryNetworkUsage
-		if err := rows.Scan(&nodeID, &usage.YesterdayBytes, &usage.TodayBytes, &usage.MonthToDateBytes); err != nil {
+		if err := rows.Scan(&key.nodeID, &key.interfaceID, &usage.YesterdayBytes, &usage.TodayBytes, &usage.MonthToDateBytes); err != nil {
 			return nil, fmt.Errorf("scan primary network usage: %w", err)
 		}
-		result[nodeID] = &usage
+		usage.AsOf = now.UTC()
+		result[key] = usage
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate primary network usage: %w", err)
@@ -160,7 +166,7 @@ func (store *Store) listPrimaryNetworkUsage(ctx context.Context, now time.Time) 
 }
 
 const primaryNetworkUsageSQL = `
-	SELECT preference.node_id::text,
+	SELECT preference.node_id::text, preference.interface_id::text,
 	       (sum(traffic.bytes) FILTER (WHERE traffic.sample_at >= $1 AND traffic.sample_at < $2))::bigint,
 	       (sum(traffic.bytes) FILTER (WHERE traffic.sample_at >= $2))::bigint,
 	       (sum(traffic.bytes) FILTER (WHERE traffic.sample_at >= $3))::bigint
@@ -179,5 +185,5 @@ const primaryNetworkUsageSQL = `
 		   AND sample.bucket_at >= GREATEST(LEAST($1, $3), $4) AND sample.bucket_at < $5
 	  ) traffic ON true
 	 WHERE interface.removed_at IS NULL
-	 GROUP BY preference.node_id
+	 GROUP BY preference.node_id, preference.interface_id
 `
